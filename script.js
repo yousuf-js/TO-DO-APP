@@ -1,3 +1,15 @@
+// Firebase Config
+const firebaseConfig = {
+  apiKey: "AIzaSyDIlcMIklgisAOJP8pEu1vMIAxFMB02wgA",
+  authDomain: "to-do-app-3506e.firebaseapp.com",
+  projectId: "to-do-app-3506e",
+  storageBucket: "to-do-app-3506e.firebasestorage.app",
+  messagingSenderId: "91478731797",
+  appId: "1:91478731797:web:2cdc51bf9335464ffd321c"
+};
+firebase.initializeApp(firebaseConfig);
+var db = firebase.database();
+
 document.addEventListener("DOMContentLoaded", function () {
   var titleInput = document.getElementById("taskTitle");
   var detailsInput = document.getElementById("taskDetails");
@@ -17,32 +29,17 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    var li = document.createElement("li");
-    li.innerHTML = `
-      <div class="task-header">
-        <span class="task-title">${title}</span>
-        <span class="priority ${priority}">${priority}</span>
-      </div>
-      <div class="task-details">${details || "No details provided"}</div>
-      <div class="buttons">
-        <button class="edit">Edit</button>
-        <button class="done">Mark as Done</button>
-        <button class="delete">Delete</button>
-      </div>
-    `;
+    var task = {
+      name: title,
+      desc: details || "No details provided",
+      priority: priority,
+      done: false,
+      date: new Date().toLocaleString()
+    };
 
-    taskList.appendChild(li);
+    // Push to Firebase
+    db.ref("tasks").push(task);
     clearInputs();
-
-    li.querySelector(".edit").addEventListener("click", function () {
-      editTask(li);
-    });
-    li.querySelector(".done").addEventListener("click", function () {
-      markDone(li);
-    });
-    li.querySelector(".delete").addEventListener("click", function () {
-      deleteTask(li);
-    });
   }
 
   function clearInputs() {
@@ -51,41 +48,56 @@ document.addEventListener("DOMContentLoaded", function () {
     prioritySelect.value = "Low";
   }
 
-  function editTask(li) {
-    var title = li.querySelector(".task-title").textContent;
-    var details = li.querySelector(".task-details").textContent;
-    var priority = li.querySelector(".priority").textContent;
+  function editTask(id, task) {
+    var newTitle = prompt("Edit task title:", task.name);
+    var newDetails = prompt("Edit details:", task.desc);
+    var newPriority = prompt("Change priority (Low/Medium/High):", task.priority);
 
-    var newTitle = prompt("Edit task title:", title);
-    var newDetails = prompt("Edit details:", details);
-    var newPriority = prompt("Change priority (Low/Medium/High):", priority);
+    if (!newTitle || !newDetails || !["Low","Medium","High"].includes(newPriority)) return;
 
-    if (newTitle && newTitle.trim() !== "") {
-      li.querySelector(".task-title").textContent = newTitle;
-    }
-    if (newDetails && newDetails.trim() !== "") {
-      li.querySelector(".task-details").textContent = newDetails;
-    }
-    if (["Low", "Medium", "High"].includes(newPriority)) {
-      var prio = li.querySelector(".priority");
-      prio.textContent = newPriority;
-      prio.className = "priority " + newPriority;
-    }
+    db.ref("tasks/" + id).update({
+      name: newTitle,
+      desc: newDetails,
+      priority: newPriority
+    });
   }
 
-  function markDone(li) {
-    li.classList.toggle("done");
-    var btn = li.querySelector(".done");
-    btn.textContent = li.classList.contains("done")
-      ? "Mark as Undone"
-      : "Mark as Done";
+  function markDone(id, currentStatus) {
+    db.ref("tasks/" + id).update({ done: !currentStatus });
   }
 
-  function deleteTask(li) {
-    li.style.transform = "translateX(-100%)";
-    li.style.opacity = "0";
-    setTimeout(function () {
-      li.remove();
-    }, 300);
+  function deleteTask(id) {
+    db.ref("tasks/" + id).remove();
   }
+
+  // Realtime listener
+  db.ref("tasks").on("value", function(snapshot) {
+    taskList.innerHTML = "";
+    snapshot.forEach(function(childSnapshot) {
+      var id = childSnapshot.key;
+      var task = childSnapshot.val();
+
+      var li = document.createElement("li");
+      li.className = "task-item" + (task.done ? " done" : "");
+
+      li.innerHTML = `
+        <div class="task-header">
+          <span class="task-title">${task.name}</span>
+          <span class="priority ${task.priority}">${task.priority}</span>
+        </div>
+        <div class="task-details">${task.desc}</div>
+        <div class="buttons">
+          <button class="edit">Edit</button>
+          <button class="done">${task.done ? "Mark as Undone" : "Mark as Done"}</button>
+          <button class="delete">Delete</button>
+        </div>
+      `;
+
+      li.querySelector(".edit").addEventListener("click", function() { editTask(id, task); });
+      li.querySelector(".done").addEventListener("click", function() { markDone(id, task.done); });
+      li.querySelector(".delete").addEventListener("click", function() { deleteTask(id); });
+
+      taskList.appendChild(li);
+    });
+  });
 });
